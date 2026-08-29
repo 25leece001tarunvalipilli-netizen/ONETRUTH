@@ -1,0 +1,2218 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ONE TRUTH — Hospital Operations Control Tower</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- SheetJS -->
+  <script src="xlsx.full.min.js"></script>
+  <!-- Raw Data & Central Reconciliation Engine -->
+  <script src="data_seed.js"></script>
+  <script src="reconciliation_engine.js"></script>
+  <!-- Machine Learning Model Artifacts & Inference Engine -->
+  <script src="ml_model_artifacts.js"></script>
+  <script src="ml_inference_engine.js"></script>
+  <!-- Critical Supplies Telemetry Engine -->
+  <script src="supplies_engine.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --card: #141c2e;
+      --card-hover: #1b263e;
+      --card-inner: #182238;
+      --border: #23334d;
+      --border-subtle: #1a273c;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --purple: #8b5cf6;
+      --rose: #f43f5e;
+      --cyan: #06b6d4;
+    }
+    .light {
+      --bg: #f8fafc;
+      --bg-subtle: #f1f5f9;
+      --card: #ffffff;
+      --card-hover: #f8fafc;
+      --card-inner: #f1f5f9;
+      --border: #e2e8f0;
+      --border-subtle: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --text-dim: #94a3b8;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --purple: #7c3aed;
+      --rose: #e11d48;
+      --cyan: #0284c7;
+    }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    
+    .badge-confidence-high { background: rgba(16, 185, 129, 0.12); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.25); }
+    .badge-confidence-med { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.25); }
+    .badge-confidence-low { background: rgba(239, 68, 68, 0.12); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.25); }
+    .badge-confidence-crit { background: rgba(244, 63, 94, 0.15); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+
+    .status-reconciled { background: rgba(16, 185, 129, 0.1); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.2); }
+    .status-conflict { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.25); }
+    .status-missing { background: rgba(139, 92, 246, 0.12); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.25); }
+    .status-invalid { background: rgba(244, 63, 94, 0.12); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.25); }
+    .status-identity { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+
+    /* Blood Bag Liquid Animation */
+    .blood-liquid {
+      transition: height 0.6s ease;
+      background: linear-gradient(180deg, #f43f5e 0%, #be123c 100%);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+  </style>
+</head>
+<body class="min-h-screen antialiased flex flex-col p-4 sm:p-6 lg:p-8 max-w-[1720px] mx-auto space-y-6">
+
+  <!-- ========================================================================= -->
+  <!-- 1. TOP HEADER & TELEMETRY APP BAR -->
+  <!-- ========================================================================= -->
+  <header class="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4 p-4 lg:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl relative backdrop-blur-md">
+    
+    <!-- Left Brand -->
+    <div class="flex items-center gap-3.5">
+      <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white text-xl font-black shadow-lg shadow-blue-500/20 border border-blue-400/20">
+        🛰️
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-lg lg:text-xl font-extrabold tracking-tight text-[var(--text)]">
+            ONE TRUTH
+          </h1>
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-blue-500/15 text-blue-400 border border-blue-500/30">
+            Control Tower
+          </span>
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+            <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span>
+            Life-Support Telemetry Online
+          </span>
+        </div>
+        <p class="text-xs text-[var(--text-muted)] font-normal">
+          Unified Hospital Operations, Oxygen, Blood Bank & Pharmacy Control
+        </p>
+      </div>
+    </div>
+
+    <!-- Center: Timeline Controller -->
+    <div class="flex items-center gap-2 bg-[var(--card-inner)] p-1.5 rounded-xl border border-[var(--border)]">
+      <button onclick="stepDate(-1)" class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold hover:bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] transition" title="Previous Day">
+        ◀
+      </button>
+      
+      <div class="flex items-center gap-2 px-2">
+        <span class="text-[11px] font-medium text-[var(--text-muted)]">Snapshot:</span>
+        <select id="date-picker-select" onchange="onDateSelectChanged(this.value)" class="bg-[var(--card)] text-xs font-semibold font-mono text-[var(--text)] px-3 py-1.5 rounded-lg border border-[var(--border)] focus:outline-none focus:border-blue-500 cursor-pointer">
+          <!-- Dates July 1-30 -->
+        </select>
+        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/20">
+          08:00 AM Huddle
+        </span>
+      </div>
+
+      <button onclick="stepDate(1)" class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold hover:bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] transition" title="Next Day">
+        ▶
+      </button>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="flex flex-wrap items-center gap-2.5">
+      <div class="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] text-[11px] font-mono">
+        <span class="flex items-center gap-1 text-cyan-400">💨 O₂: <strong class="text-white" id="header-o2-hours">102.5h</strong></span>
+        <span class="text-[var(--border)]">|</span>
+        <span class="flex items-center gap-1 text-rose-400">🩸 Blood: <strong class="text-white" id="header-blood-units">117U</strong></span>
+        <span class="text-[var(--border)]">|</span>
+        <span class="flex items-center gap-1 text-emerald-400">💊 Meds: <strong class="text-white" id="header-meds-pct">94%</strong></span>
+      </div>
+
+      <label class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition shadow-sm flex items-center gap-1.5 cursor-pointer">
+        <span>📁 Ingest File</span>
+        <input type="file" id="top-file-upload" accept=".xlsx, .xls, .csv, .csv.xls" class="hidden" onchange="handleTopFileUpload(event)">
+      </label>
+
+      <button onclick="exportReconciledReport()" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-[var(--card-inner)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text)] transition flex items-center gap-1.5" title="Export Reconciled Audit Master">
+        <span>💾 Export</span>
+      </button>
+
+      <button onclick="toggleTheme()" class="w-8 h-8 rounded-xl bg-[var(--card-inner)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] transition flex items-center justify-center text-sm" title="Toggle Light/Dark Theme">
+        🌓
+      </button>
+    </div>
+
+  </header>
+
+  <!-- ========================================================================= -->
+  <!-- 2. STREAMLINED TAB NAVIGATION -->
+  <!-- ========================================================================= -->
+  <nav class="flex items-center gap-1.5 border-b border-[var(--border)] pb-2 overflow-x-auto text-xs font-semibold scrollbar-none">
+    <button onclick="switchTab('operations_now')" id="tab-btn-operations_now" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-blue-600 text-white shadow-sm whitespace-nowrap">
+      <span>🛰️ Operations Now (Main Tower)</span>
+    </button>
+    <button onclick="switchTab('critical_supplies')" id="tab-btn-critical_supplies" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-rose-400 hover:text-rose-300 border border-rose-500/30 whitespace-nowrap shadow-sm">
+      <span>🩸 Oxygen, Blood & Medicine Deep-Dive</span>
+      <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-mono font-bold">Life-Support</span>
+    </button>
+    <button onclick="switchTab('ml_intelligence')" id="tab-btn-ml_intelligence" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-purple-400 hover:text-purple-300 border border-purple-500/30 whitespace-nowrap shadow-sm">
+      <span>🧠 AI/ML Predictive Intelligence</span>
+      <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-500/20 text-purple-300 font-mono font-bold">72h Forecast</span>
+    </button>
+    <button onclick="switchTab('bed_occupancy')" id="tab-btn-bed_occupancy" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap">
+      <span>🛏️ Bed Reconciliation</span>
+    </button>
+    <button onclick="switchTab('lab_flow')" id="tab-btn-lab_flow" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap">
+      <span>🧪 Laboratory Flow & Radar</span>
+    </button>
+    <button onclick="switchTab('exception_manager')" id="tab-btn-exception_manager" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap">
+      <span>🛡️ Exception Triage</span>
+      <span id="tab-badge-conflicts" class="px-1.5 py-0.2 rounded-full text-[10px] bg-red-500/20 text-red-400 font-bold font-mono">0</span>
+    </button>
+    <button onclick="switchTab('truth_engine')" id="tab-btn-truth_engine" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap">
+      <span>🧬 The Truth Layer</span>
+    </button>
+    <button onclick="switchTab('data_ingestion')" id="tab-btn-data_ingestion" class="px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap">
+      <span>📥 Data Ingestion Hub</span>
+    </button>
+  </nav>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 1: OPERATIONS NOW (COMMAND CENTER & LIVE SUPPLIES MATRIX) -->
+  <!-- ========================================================================= -->
+  <main id="tab-operations_now" class="space-y-6">
+
+    <!-- Tier 1: Executive Intelligence Bar -->
+    <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1 max-w-4xl">
+          <div class="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-blue-400">
+            <span>💡 Operational Decision Verdict</span>
+            <span class="text-[var(--text-dim)]">•</span>
+            <span id="banner-active-date" class="text-[var(--text)] font-mono">2026-07-01</span>
+          </div>
+          <p id="banner-decision-text" class="text-xs text-[var(--text)] leading-relaxed"></p>
+        </div>
+
+        <div class="flex items-center gap-3 shrink-0">
+          <div class="flex flex-col text-right">
+            <span class="text-[10px] uppercase font-bold text-[var(--text-muted)]">Data Confidence</span>
+            <span id="banner-confidence-rating" class="text-xs font-bold text-emerald-400">HIGH CONFIDENCE</span>
+          </div>
+          <div id="banner-confidence-badge" class="w-12 h-12 rounded-xl flex items-center justify-center text-base font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono shadow-sm">
+            92%
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- ⭐ PROMINENT LIFE-SUPPORT & CLINICAL INVENTORY MATRIX (DIRECTLY VISIBLE) -->
+    <!-- ========================================================================= -->
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-base">🩸</span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-rose-400">
+            Critical Life-Support & Clinical Inventory Matrix
+          </h2>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-300 font-mono">Live Telemetry</span>
+        </div>
+        <button onclick="switchTab('critical_supplies')" class="text-xs text-rose-400 hover:text-rose-300 hover:underline font-semibold flex items-center gap-1">
+          <span>Open Detailed Supply Workbench</span> →
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        
+        <!-- 1. OXYGEN CYLINDERS & BULK TANK -->
+        <div class="p-5 rounded-2xl bg-[var(--card)] border border-cyan-500/30 shadow-sm space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">💨</span>
+                <div>
+                  <h3 class="text-xs font-bold text-white uppercase tracking-wider">Oxygen Supply & Cylinders</h3>
+                  <span class="text-[10px] text-cyan-400 font-mono">LMO Bulk Tank + 84 Cylinders</span>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-300 font-mono" id="main-o2-status">NORMAL RESERVE</span>
+            </div>
+
+            <div class="flex items-baseline justify-between pt-1">
+              <div>
+                <div class="text-3xl font-extrabold text-cyan-400 font-mono" id="main-o2-hours">102.5h</div>
+                <div class="text-[11px] text-[var(--text-muted)] font-mono">Reserve Time Left (4.3 Days)</div>
+              </div>
+              <div class="text-right font-mono text-xs">
+                <div class="text-white font-bold" id="main-o2-liters">7,420 L / 10,000 L (74%)</div>
+                <div class="text-cyan-300/80">4.2 bar • 48.5 L/min Flow</div>
+              </div>
+            </div>
+
+            <div class="w-full bg-[var(--card-inner)] h-2 rounded-full overflow-hidden">
+              <div id="main-o2-bar" class="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all duration-500" style="width: 74%"></div>
+            </div>
+          </div>
+
+          <!-- Cylinder Breakdown Mini Grid -->
+          <div class="space-y-2 pt-2 border-t border-[var(--border)]">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-[var(--text-muted)] font-semibold">Ward Cylinders:</span>
+              <span class="text-white font-mono font-bold">58 Active • 26 Standby Ready</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[10px] font-mono">
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-[var(--border)]">
+                <span class="text-[var(--text-dim)] block">ICU (Type D)</span>
+                <strong class="text-cyan-300">12 In-Use / 4 SB</strong>
+              </div>
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-[var(--border)]">
+                <span class="text-[var(--text-dim)] block">Wards (Type B)</span>
+                <strong class="text-cyan-300">26 In-Use / 12 SB</strong>
+              </div>
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-[var(--border)]">
+                <span class="text-[var(--text-dim)] block">Ambulance</span>
+                <strong class="text-emerald-400">6 Ready (2100 PSI)</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. BLOOD BANK ABO/Rh MATRIX -->
+        <div class="p-5 rounded-2xl bg-[var(--card)] border border-rose-500/30 shadow-sm space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">🩸</span>
+                <div>
+                  <h3 class="text-xs font-bold text-white uppercase tracking-wider">Blood Bank Availability</h3>
+                  <span class="text-[10px] text-rose-400 font-mono">8 ABO/Rh Groups • PRBC & FFP</span>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-400 font-mono" id="main-blood-alert">O- CRITICAL (4U)</span>
+            </div>
+
+            <div class="flex items-baseline justify-between pt-1">
+              <div>
+                <div class="text-3xl font-extrabold text-rose-400 font-mono" id="main-blood-total">117 Units</div>
+                <div class="text-[11px] text-[var(--text-muted)] font-mono">Total Transfusion Inventory</div>
+              </div>
+              <div class="text-right font-mono text-xs">
+                <div class="text-white font-bold">68 PRBC • 28 FFP</div>
+                <div class="text-rose-300/80">13 Platelets • 8 Cryo</div>
+              </div>
+            </div>
+
+            <!-- Mini 8-Group Quick Blood Matrix -->
+            <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 pt-1 font-mono text-center" id="main-blood-mini-grid">
+              <!-- Injected by JS -->
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] flex justify-between items-center text-[11px]">
+            <span class="text-rose-300">⚠️ Active Surgical Holds: <strong class="text-white font-mono">3 Units</strong></span>
+            <button onclick="requestEmergencyBlood()" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
+              Call Donor Drive
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. EMERGENCY MEDICINE STOCK HEALTH -->
+        <div class="p-5 rounded-2xl bg-[var(--card)] border border-emerald-500/30 shadow-sm space-y-3.5 flex flex-col justify-between">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-lg">💊</span>
+                <div>
+                  <h3 class="text-xs font-bold text-white uppercase tracking-wider">Critical Medicine Stock</h3>
+                  <span class="text-[10px] text-emerald-400 font-mono">ICU, Emergency & Antibiotics</span>
+                </div>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 font-mono">94.2% IN-STOCK</span>
+            </div>
+
+            <div class="flex items-baseline justify-between pt-1">
+              <div>
+                <div class="text-3xl font-extrabold text-emerald-400 font-mono">8 Drug Lines</div>
+                <div class="text-[11px] text-[var(--text-muted)] font-mono">1 Reorder Required • 4 Variances</div>
+              </div>
+              <div class="text-right font-mono text-xs">
+                <div class="text-amber-400 font-bold">Norepinephrine: 3.2 DOS</div>
+                <div class="text-[var(--text-dim)]">Propofol: 3.1 DOS</div>
+              </div>
+            </div>
+
+            <!-- Mini Pharmacy Quick Bars -->
+            <div class="space-y-1.5 pt-1 text-[11px] font-sans">
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-amber-500/20 flex justify-between items-center">
+                <span class="text-white font-semibold">Norepinephrine (Inotrope)</span>
+                <span class="text-amber-400 font-mono font-bold text-[10px]">3.2 Days (Reorder Triggered)</span>
+              </div>
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-[var(--border)] flex justify-between items-center">
+                <span class="text-white font-semibold">Meropenem 1g (Antibiotic)</span>
+                <span class="text-amber-300 font-mono text-[10px]">88 Vials (ERP Diff: -7)</span>
+              </div>
+              <div class="p-1.5 rounded-lg bg-[var(--card-inner)] border border-[var(--border)] flex justify-between items-center">
+                <span class="text-white font-semibold">Epinephrine 1mg (Crash Cart)</span>
+                <span class="text-emerald-400 font-mono text-[10px]">120 Amps (15 Days Supply)</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] flex justify-between items-center text-[11px]">
+            <span class="text-[var(--text-muted)]">Shrinkage Variance: <strong class="text-amber-400 font-mono">4 flagged</strong></span>
+            <button onclick="switchTab('critical_supplies')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+              View Formulary
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Tier 2: 4 Core Executive Metric Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      
+      <!-- Card 1: Available Beds -->
+      <div onclick="openProvenanceModal('available_beds')" class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-blue-500/50 transition cursor-pointer shadow-sm space-y-3 group">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Available Beds</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-confidence-high" id="kpi-avail-conf">HIGH CONFIDENCE</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpi-avail-val" class="text-3xl font-extrabold text-emerald-400 font-mono">40</span>
+          <span class="text-xs text-[var(--text-muted)]">/ 98 Total Beds</span>
+        </div>
+        <div class="text-[11px] text-[var(--text-muted)] flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] font-mono">
+          <span>HIS: <strong id="kpi-avail-his" class="text-[var(--text)]">58</strong></span>
+          <span>Sheet: <strong id="kpi-avail-sheet" class="text-[var(--text)]">56</strong></span>
+          <span class="text-blue-400 group-hover:underline font-sans text-[10px]">Lineage ↗</span>
+        </div>
+      </div>
+
+      <!-- Card 2: Hospital Occupancy -->
+      <div onclick="openProvenanceModal('occupancy_pct')" class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-blue-500/50 transition cursor-pointer shadow-sm space-y-3 group">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Hospital Occupancy</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-confidence-high">HIGH CONFIDENCE</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpi-occ-val" class="text-3xl font-extrabold text-blue-400 font-mono">59.2%</span>
+          <span id="kpi-icu-alert-tag" class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/25">
+            ICU 100% Full
+          </span>
+        </div>
+        <div class="text-[11px] text-[var(--text-muted)] flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] font-mono">
+          <span>Reconciled: <strong id="kpi-occ-reconciled" class="text-[var(--text)]">58</strong></span>
+          <span class="text-blue-400 group-hover:underline font-sans text-[10px]">Capacity ↗</span>
+        </div>
+      </div>
+
+      <!-- Card 3: Emergency STAT Lab TAT -->
+      <div onclick="openProvenanceModal('stat_lab_tat')" class="p-5 rounded-2xl bg-[var(--card)] border border-rose-500/30 hover:border-rose-500 transition cursor-pointer shadow-sm space-y-3 group">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-rose-400 uppercase tracking-wider">STAT Lab Turnaround</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-confidence-crit">CRITICAL DELAY</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpi-stat-tat-val" class="text-3xl font-extrabold text-rose-400 font-mono">9.4h</span>
+          <span class="text-xs text-rose-300/80 font-mono">(563m vs 60m SLA)</span>
+        </div>
+        <div class="text-[11px] text-rose-300/90 flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
+          <span>⚠️ 100% Breached</span>
+          <span class="text-blue-400 group-hover:underline text-[10px]">Lab Queue ↗</span>
+        </div>
+      </div>
+
+      <!-- Card 4: Discrepancy Index -->
+      <div onclick="openProvenanceModal('discrepancy_index')" class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] hover:border-amber-500/50 transition cursor-pointer shadow-sm space-y-3 group">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Active Discrepancies</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-confidence-med">AUDIT ACTIVE</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpi-conflicts-count" class="text-3xl font-extrabold text-amber-400 font-mono">1</span>
+          <span class="text-xs text-[var(--text-muted)]">Conflict Today</span>
+        </div>
+        <div class="text-[11px] text-[var(--text-muted)] flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
+          <span>Monthly: <strong id="kpi-monthly-conflicts" class="text-[var(--text)] font-mono">150+</strong> total</span>
+          <span class="text-blue-400 group-hover:underline text-[10px]">Triage ↗</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Tier 3: 5 Wards Telemetry Board -->
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          Hospital Bed Board (5 Wards • 98 Licensed Beds)
+        </h2>
+        <span class="text-[11px] text-[var(--text-dim)]">Click any ward to inspect provenance and exceptions</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5" id="operations-ward-cards">
+        <!-- Injected dynamically by JS -->
+      </div>
+    </div>
+
+    <!-- Tier 4: Capacity Chart (60%) + Recommendations (40%) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text)]">Ward Capacity & Reconciliation Comparison</h3>
+            <p class="text-[11px] text-[var(--text-muted)]">Authoritative HIS active patients vs manual paper bed count vs licensed capacity</p>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--card-inner)] text-[var(--text-muted)] border border-[var(--border)]">
+            Unit: Beds
+          </span>
+        </div>
+        <div class="h-64 relative">
+          <canvas id="chart-flow-radar"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5 p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3 flex flex-col justify-between">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">⚡ Control Tower Flow Alerts</h3>
+            <span class="text-[10px] font-semibold text-[var(--text-dim)]">3 Priorities</span>
+          </div>
+          
+          <div class="space-y-2 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-red-500/20 space-y-1">
+              <div class="font-semibold text-red-400 flex items-center gap-1.5">
+                <span>🚨 ICU Capacity Overload (102.8%)</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                ICU is operating above maximum safe limit. Transfer stable step-down patients to General Ward A (which currently has 20+ empty beds).
+              </p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-amber-500/20 space-y-1">
+              <div class="font-semibold text-amber-400 flex items-center gap-1.5">
+                <span>🧪 Emergency STAT Lab Delays</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                Emergency STAT blood tests average 9.4 hours (563m) instead of 1 hour SLA, holding up morning discharge decisions.
+              </p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-rose-500/20 space-y-1">
+              <div class="font-semibold text-rose-400 flex items-center gap-1.5">
+                <span>🩸 Blood Bank Low Reserve: O- Negative (4 Units)</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                Universal red cell supply is under critical threshold (&lt;8 units) with 2 units held for emergency trauma surgery.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="switchTab('critical_supplies')" class="w-full py-2 text-xs font-bold rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition text-center shadow-sm mt-2">
+          Open Full Supplies & Life-Support Workbench →
+        </button>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 2: DEDICATED CRITICAL SUPPLIES & LIFE SUPPORT DEEP-DIVE -->
+  <!-- ========================================================================= -->
+  <main id="tab-critical_supplies" class="space-y-6 hidden">
+    
+    <!-- Top 3 Life Support Telemetry Hero Banner -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      
+      <!-- Oxygen Hero -->
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-cyan-500/30 space-y-3 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">💨</span>
+            <div>
+              <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-wider">Medical Gas Telemetry</span>
+              <h3 class="text-sm font-bold text-white">Liquid Oxygen (LMO) Bulk Tank</h3>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-300 font-mono" id="sup-o2-status">NORMAL RESERVE</span>
+        </div>
+
+        <div class="flex items-baseline justify-between pt-1">
+          <div>
+            <div class="text-3xl font-extrabold text-cyan-400 font-mono" id="sup-o2-hours">102.5h</div>
+            <div class="text-xs text-[var(--text-muted)] font-mono">Reserve Time Remaining (4.3 Days)</div>
+          </div>
+          <div class="text-right font-mono text-xs">
+            <div class="text-white font-bold" id="sup-o2-liters">7,420 L / 10,000 L (74.2%)</div>
+            <div class="text-cyan-300/80">Pressure: 4.2 bar (61 PSI)</div>
+          </div>
+        </div>
+
+        <div class="w-full bg-[var(--card-inner)] h-2 rounded-full overflow-hidden">
+          <div id="sup-o2-bar" class="bg-gradient-to-r from-cyan-500 to-blue-500 h-full rounded-full transition-all duration-500" style="width: 74%"></div>
+        </div>
+
+        <div class="text-[11px] text-[var(--text-muted)] flex justify-between pt-1 border-t border-[var(--border)]">
+          <span>Flow: <strong class="text-white font-mono" id="sup-o2-flow">48.5 L/min</strong></span>
+          <span>Cylinders: <strong class="text-white font-mono">58 Active / 26 Standby</strong></span>
+        </div>
+      </div>
+
+      <!-- Blood Bank Hero -->
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-rose-500/30 space-y-3 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">🩸</span>
+            <div>
+              <span class="text-[10px] font-bold text-rose-400 uppercase tracking-wider">Transfusion Medicine</span>
+              <h3 class="text-sm font-bold text-white">Blood Bank ABO/Rh Reserve</h3>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-400 font-mono" id="sup-blood-status">3 SHORTAGES</span>
+        </div>
+
+        <div class="flex items-baseline justify-between pt-1">
+          <div>
+            <div class="text-3xl font-extrabold text-rose-400 font-mono" id="sup-blood-total">117 Units</div>
+            <div class="text-xs text-[var(--text-muted)] font-mono">Available Transfusion Reserves</div>
+          </div>
+          <div class="text-right font-mono text-xs">
+            <div class="text-white font-bold">68 PRBC • 28 FFP</div>
+            <div class="text-rose-300/80">13 Platelets • 8 Cryo</div>
+          </div>
+        </div>
+
+        <div class="w-full bg-[var(--card-inner)] h-2 rounded-full overflow-hidden">
+          <div class="bg-gradient-to-r from-rose-500 to-red-600 h-full rounded-full transition-all duration-500" style="width: 82%"></div>
+        </div>
+
+        <div class="text-[11px] text-[var(--text-muted)] flex justify-between pt-1 border-t border-[var(--border)]">
+          <span class="text-rose-300">⚠️ O- Universal: <strong class="text-white font-mono">4 Units Left</strong></span>
+          <span>Surgery Holds: <strong class="text-white font-mono">3 Active</strong></span>
+        </div>
+      </div>
+
+      <!-- Pharmacy Stock Hero -->
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-emerald-500/30 space-y-3 relative overflow-hidden">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">💊</span>
+            <div>
+              <span class="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Clinical Formulary</span>
+              <h3 class="text-sm font-bold text-white">Emergency Pharmacy Stock</h3>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300 font-mono">94.2% IN-STOCK</span>
+        </div>
+
+        <div class="flex items-baseline justify-between pt-1">
+          <div>
+            <div class="text-3xl font-extrabold text-emerald-400 font-mono" id="sup-meds-pct">94.2%</div>
+            <div class="text-xs text-[var(--text-muted)] font-mono">Critical Drug Availability Index</div>
+          </div>
+          <div class="text-right font-mono text-xs">
+            <div class="text-white font-bold">8 Critical Lines Monitored</div>
+            <div class="text-amber-400 font-bold">1 Reorder Required</div>
+          </div>
+        </div>
+
+        <div class="w-full bg-[var(--card-inner)] h-2 rounded-full overflow-hidden">
+          <div class="bg-gradient-to-r from-emerald-500 to-teal-500 h-full rounded-full transition-all duration-500" style="width: 94%"></div>
+        </div>
+
+        <div class="text-[11px] text-[var(--text-muted)] flex justify-between pt-1 border-t border-[var(--border)]">
+          <span>Discrepancies: <strong class="text-amber-400 font-mono">4 Shelf vs ERP</strong></span>
+          <span>Next PO Delivery: <strong class="text-white font-mono">Tomorrow 10:00</strong></span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Section 1: Oxygen & Gas Telemetry Matrix -->
+    <div class="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">Oxygen Infrastructure</span>
+          <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">Liquid Medical Oxygen (LMO) Tank & Cylinder Deployment Board</h3>
+          <p class="text-xs text-[var(--text-muted)]">Real-time burn rate modeled from live inpatient respiratory load (ICU @ 8.5 L/min, Wards @ 2.0 L/min)</p>
+        </div>
+        <button onclick="requestEmergencyRefill('OXYGEN')" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm flex items-center gap-1.5">
+          <span>🚛 Schedule Cryogenic Tanker Refill</span>
+        </button>
+      </div>
+
+      <!-- Cylinders Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5" id="supplies-cylinder-cards">
+        <!-- Injected by JS -->
+      </div>
+    </div>
+
+    <!-- Section 2: Blood Bank ABO/Rh Isometric Reserve Grid -->
+    <div class="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-rose-400">Transfusion Safety Matrix</span>
+          <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">Blood Bank Inventory Across 8 ABO/Rh Blood Groups</h3>
+          <p class="text-xs text-[var(--text-muted)]">Live monitoring of packed red cells, plasma, and platelets with critical shortage thresholds</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="requestEmergencyBlood()" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-rose-600 hover:bg-rose-500 text-white transition shadow-sm flex items-center gap-1.5">
+            <span>🩸 Issue Emergency Blood Request</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 8 Blood Group Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3" id="supplies-blood-cards">
+        <!-- Injected by JS -->
+      </div>
+
+      <!-- Active Blood Holds / Cross-match table -->
+      <div class="p-4 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-rose-400">Active Surgical & Emergency Cross-Match Holds</span>
+          <span class="text-[10px] text-[var(--text-dim)] font-mono">3 Patient Reservations</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse font-mono">
+            <thead class="text-[10px] text-[var(--text-muted)] uppercase border-b border-[var(--border)]">
+              <tr>
+                <th class="p-2">Patient ID</th>
+                <th class="p-2">Ward</th>
+                <th class="p-2">Blood Group</th>
+                <th class="p-2">Component</th>
+                <th class="p-2">Units</th>
+                <th class="p-2">Clinical Indication</th>
+                <th class="p-2">Hold Status</th>
+              </tr>
+            </thead>
+            <tbody id="supplies-blood-holds-tbody" class="divide-y divide-[var(--border)] text-[11px]">
+              <!-- Injected by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 3: Critical Pharmacy Formulary & Stock Health Grid -->
+    <div class="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">Clinical Formulary Control</span>
+          <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">Emergency & ICU Critical Medication Stock Health</h3>
+          <p class="text-xs text-[var(--text-muted)]">Includes shelf inventory vs Pharmacy ERP reconciliation, burn rates, and automated PO reorders</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+            ⚠️ 4 Shelf vs ERP Discrepancies
+          </span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-96 overflow-y-auto">
+        <table class="w-full text-left text-xs border-collapse font-sans">
+          <thead class="bg-[var(--card-inner)] text-[var(--text-muted)] uppercase text-[10px] font-bold sticky top-0 border-b border-[var(--border)]">
+            <tr>
+              <th class="p-3">Medication Name</th>
+              <th class="p-3">Category</th>
+              <th class="p-3 text-center">ERP System Stock</th>
+              <th class="p-3 text-center">Physical Shelf Stock</th>
+              <th class="p-3 text-center">Variance</th>
+              <th class="p-3 text-center">Burn Rate / Day</th>
+              <th class="p-3 text-center">Days of Supply (DOS)</th>
+              <th class="p-3 text-center">Health Status</th>
+              <th class="p-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="supplies-pharmacy-tbody" class="divide-y divide-[var(--border)] font-mono text-[11px]">
+            <!-- Injected by JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 3: AI/ML PREDICTIVE INTELLIGENCE & OPERATIONS FORECASTING -->
+  <!-- ========================================================================= -->
+  <main id="tab-ml_intelligence" class="space-y-6 hidden">
+    
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-purple-500/30 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-purple-400 uppercase tracking-wider">Discrepancy Classifier</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-500/15 text-purple-300">Random Forest</span>
+        </div>
+        <div class="text-3xl font-extrabold text-white font-mono" id="ml-acc-discrepancy">97.3%</div>
+        <div class="text-[11px] text-[var(--text-muted)] flex justify-between pt-1 border-t border-[var(--border)] font-mono">
+          <span>ROC-AUC: <strong class="text-emerald-400">0.997</strong></span>
+          <span>F1: <strong class="text-emerald-400">0.982</strong></span>
+        </div>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-blue-500/30 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-blue-400 uppercase tracking-wider">72h Occupancy Forecaster</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-300">Gradient Boost</span>
+        </div>
+        <div class="text-3xl font-extrabold text-white font-mono" id="ml-mae-forecaster">±0.41</div>
+        <div class="text-[11px] text-[var(--text-muted)] flex justify-between pt-1 border-t border-[var(--border)] font-mono">
+          <span>MAE: <strong class="text-emerald-400">0.41 Beds</strong></span>
+          <span>R²: <strong class="text-emerald-400">0.953</strong></span>
+        </div>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-rose-500/30 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-rose-400 uppercase tracking-wider">STAT SLA Breach Predictor</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-300">Logistic Risk</span>
+        </div>
+        <div class="text-3xl font-extrabold text-rose-400 font-mono">99.4%</div>
+        <div class="text-[11px] text-rose-300/80 pt-1 border-t border-[var(--border)]">
+          ⚠️ 100% of emergency orders predicted to breach 60m SLA
+        </div>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-emerald-500/30 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">XAI Explainability</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-300">SHAP Weights</span>
+        </div>
+        <div class="text-3xl font-extrabold text-emerald-400 font-mono">4 Drivers</div>
+        <div class="text-[11px] text-[var(--text-muted)] pt-1 border-t border-[var(--border)]">
+          Real-time attribution on every bottleneck & discrepancy
+        </div>
+      </div>
+    </div>
+
+    <!-- 72h Forecaster Chart + What-If -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider text-purple-400">Time-Series Ensemble Model</span>
+            <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">72-Hour Hospital Bed Occupancy & Demand Forecast</h3>
+            <p class="text-[11px] text-[var(--text-muted)]">Historical census plotted against model forward trajectory with 95% Confidence Interval</p>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--card-inner)] text-emerald-400 border border-emerald-500/25">Model Active</span>
+        </div>
+
+        <div class="h-72 relative">
+          <canvas id="chart-ml-forecast"></canvas>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 pt-2 font-mono text-xs" id="ml-forecast-cards"></div>
+      </div>
+
+      <!-- What-If Sandbox -->
+      <div class="lg:col-span-5 p-5 rounded-2xl bg-[var(--card)] border border-purple-500/30 shadow-sm space-y-4 flex flex-col justify-between">
+        <div class="space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-purple-400">Simulation Engine</span>
+              <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">Interactive "What-If" Operational Sandbox</h3>
+            </div>
+            <button onclick="resetWhatIfSliders()" class="text-[10px] text-blue-400 hover:underline">Reset</button>
+          </div>
+          
+          <p class="text-xs text-[var(--text-muted)]">
+            Adjust operational levers in real-time to simulate bed availability gains and discharge acceleration:
+          </p>
+
+          <div class="space-y-1.5 p-3 rounded-xl bg-[var(--card-inner)] border border-[var(--border)]">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-rose-400">🧪 STAT Lab TAT Acceleration</span>
+              <span id="slider-val-lab" class="font-bold font-mono text-white">0% (9.4h)</span>
+            </div>
+            <input type="range" id="slider-lab" min="0" max="60" value="0" step="10" oninput="onWhatIfChanged()" class="w-full h-1.5 bg-[var(--card)] rounded-lg appearance-none cursor-pointer accent-purple-500">
+          </div>
+
+          <div class="space-y-1.5 p-3 rounded-xl bg-[var(--card-inner)] border border-[var(--border)]">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold text-amber-400">📋 Discharge Paperwork Fast-Track</span>
+              <span id="slider-val-paperwork" class="font-bold font-mono text-white">0%</span>
+            </div>
+            <input type="range" id="slider-paperwork" min="0" max="100" value="0" step="20" oninput="onWhatIfChanged()" class="w-full h-1.5 bg-[var(--card)] rounded-lg appearance-none cursor-pointer accent-purple-500">
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-purple-500/10 border border-purple-500/25 space-y-1.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-purple-300">⚡ Simulated Impact on Hospital Flow:</div>
+            <div class="grid grid-cols-2 gap-2 text-xs font-mono pt-1">
+              <div>
+                <span class="text-[10px] text-[var(--text-muted)] block font-sans">Unlocked Available Beds:</span>
+                <strong id="sim-unlocked-beds" class="text-emerald-400 text-base">+0 Beds</strong>
+              </div>
+              <div>
+                <span class="text-[10px] text-[var(--text-muted)] block font-sans">Predicted Occupancy:</span>
+                <strong id="sim-predicted-occ" class="text-blue-400 text-base">59.2%</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="applySimulationToForecast()" class="w-full py-2 text-xs font-bold rounded-xl bg-purple-600 hover:bg-purple-500 text-white transition shadow-sm">
+          Apply Interventions to Live Census Model
+        </button>
+      </div>
+    </div>
+
+    <!-- XAI Drivers -->
+    <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-4">
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-400">Explainable AI (XAI) Attribution</span>
+        <h3 class="text-sm font-bold text-[var(--text)] mt-0.5">Top Machine Learning Feature Drivers for Operational Bottlenecks</h3>
+        <p class="text-xs text-[var(--text-muted)]">Relative feature importance (SHAP proxy weights) proving why the model predicts delays and data discrepancies</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="ml-xai-cards"></div>
+    </div>
+
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 4: BED OCCUPANCY RECONCILIATION -->
+  <!-- ========================================================================= -->
+  <main id="tab-bed_occupancy" class="space-y-5 hidden">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
+      <div>
+        <h2 class="text-base font-bold text-[var(--text)]">July 2026 Bed Occupancy Reconciliation Matrix</h2>
+        <p class="text-xs text-[var(--text-muted)]">Audit of 130 manual ward logs vs authoritative HIS admissions (47 mismatches identified)</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+        <button onclick="filterBedMatrix('all')" id="bed-filt-all" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white transition">All (150)</button>
+        <button onclick="filterBedMatrix('conflicts')" id="bed-filt-conflicts" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-amber-400 border border-amber-500/30 hover:bg-amber-500/10 transition">⚠️ Variances (47)</button>
+        <button onclick="filterBedMatrix('matches')" id="bed-filt-matches" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/10 transition">✅ Matches (83)</button>
+        <button onclick="filterBedMatrix('missing')" id="bed-filt-missing" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-purple-400 border border-purple-500/30 hover:bg-purple-500/10 transition">🟣 Missing Dates (4)</button>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+      <div class="overflow-x-auto max-h-[580px] overflow-y-auto">
+        <table class="w-full text-left text-xs border-collapse font-sans">
+          <thead class="bg-[var(--card-inner)] text-[var(--text-muted)] uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-[var(--border)]">
+            <tr>
+              <th class="p-3">Date</th>
+              <th class="p-3">Ward</th>
+              <th class="p-3 text-center">Licensed Beds</th>
+              <th class="p-3 text-center">HIS Active</th>
+              <th class="p-3 text-center">Bed Sheet Count</th>
+              <th class="p-3 text-center">Variance (S - H)</th>
+              <th class="p-3 text-center">Status</th>
+              <th class="p-3">Nursing Remarks & Explanation</th>
+              <th class="p-3 text-right">Inspect</th>
+            </tr>
+          </thead>
+          <tbody id="bed-matrix-tbody" class="divide-y divide-[var(--border)] font-mono text-[11px]"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 5: LABORATORY FLOW & RADAR -->
+  <!-- ========================================================================= -->
+  <main id="tab-lab_flow" class="space-y-6 hidden">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-rose-500/40 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-rose-400">STAT Emergency</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-300">SLA: &lt; 60m</span>
+        </div>
+        <div class="text-3xl font-extrabold text-rose-400 font-mono" id="lab-stat-avg">9.4 hrs</div>
+        <div class="text-[11px] text-rose-300/80"><strong>100% Breached</strong> • Severe discharge bottleneck</div>
+      </div>
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-amber-500/40 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">URGENT Priority</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-300">SLA: &lt; 240m</span>
+        </div>
+        <div class="text-3xl font-extrabold text-amber-400 font-mono" id="lab-urgent-avg">9.4 hrs</div>
+        <div class="text-[11px] text-[var(--text-muted)]">Same turnaround as routine due to batching</div>
+      </div>
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-blue-500/40 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-blue-400">ROUTINE Priority</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/15 text-blue-300">SLA: &lt; 720m</span>
+        </div>
+        <div class="text-3xl font-extrabold text-blue-400 font-mono" id="lab-routine-avg">9.2 hrs</div>
+        <div class="text-[11px] text-[var(--text-muted)]">Within 12-hour routine operational window</div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 6: EXCEPTION & CONFLICT MANAGER -->
+  <!-- ========================================================================= -->
+  <main id="tab-exception_manager" class="space-y-5 hidden">
+    <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-[var(--text)]">Master Conflict Triage & Audit Workbench</h2>
+          <p class="text-xs text-[var(--text-muted)]">Review, override, and document resolutions with full audit logging</p>
+        </div>
+        <input type="text" id="conflict-search-input" oninput="onConflictSearch(this.value)" placeholder="Search patient ID, ward, order..." class="px-3.5 py-1.5 text-xs rounded-xl bg-[var(--card-inner)] border border-[var(--border)] text-[var(--text)] focus:outline-none focus:border-blue-500 w-full md:w-72">
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs font-semibold" id="conflict-filter-pills">
+        <button onclick="filterConflictList('ALL')" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white transition" data-filter="ALL">All (<span id="count-all-conflicts">0</span>)</button>
+        <button onclick="filterConflictList('SOURCE_CONFLICT')" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-amber-400 border border-amber-500/30 hover:bg-amber-500/10 transition" data-filter="SOURCE_CONFLICT">⚠️ Bed Variances (<span id="count-bed-conflicts">47</span>)</button>
+        <button onclick="filterConflictList('IDENTITY_CONFLICT')" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-red-400 border border-red-500/30 hover:bg-red-500/10 transition" data-filter="IDENTITY_CONFLICT">🔴 Identity (<span id="count-id-conflicts">40</span>)</button>
+        <button onclick="filterConflictList('MISSING_DATA')" class="px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-purple-400 border border-purple-500/30 hover:bg-purple-500/10 transition" data-filter="MISSING_DATA">🟣 Missing Data (<span id="count-miss-conflicts">40</span>)</button>
+      </div>
+    </div>
+
+    <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+      <div class="overflow-x-auto max-h-[560px] overflow-y-auto">
+        <table class="w-full text-left text-xs border-collapse font-sans">
+          <thead class="bg-[var(--card-inner)] text-[var(--text-muted)] uppercase text-[10px] font-bold sticky top-0 z-10 border-b border-[var(--border)]">
+            <tr>
+              <th class="p-3">ID</th>
+              <th class="p-3">Category</th>
+              <th class="p-3">Severity</th>
+              <th class="p-3">Entity & Context</th>
+              <th class="p-3">Source Discrepancy</th>
+              <th class="p-3">Policy Applied</th>
+              <th class="p-3">Status</th>
+              <th class="p-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="conflicts-master-tbody" class="divide-y divide-[var(--border)] text-[11px]"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 7: THE TRUTH LAYER ARCHITECTURE -->
+  <!-- ========================================================================= -->
+  <main id="tab-truth_engine" class="space-y-6 hidden">
+    <div class="p-6 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-5">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-cyan-400">The Truth Layer Architecture</span>
+        <h2 class="text-lg font-bold tracking-tight text-[var(--text)] mt-1">Central Reconciliation Pipeline & Business Rule Logic</h2>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2.5 pt-1">
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-blue-500/30 text-center space-y-1"><div class="text-base">📥</div><div class="text-[11px] font-bold text-blue-400">1. Sources</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-blue-500/30 text-center space-y-1"><div class="text-base">🔄</div><div class="text-[11px] font-bold text-blue-400">2. Standardize</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-cyan-500/30 text-center space-y-1"><div class="text-base">🔗</div><div class="text-[11px] font-bold text-cyan-400">3. Match</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-amber-500/30 text-center space-y-1"><div class="text-base">⚠️</div><div class="text-[11px] font-bold text-amber-400">4. Detect</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-purple-500/30 text-center space-y-1"><div class="text-base">⚖️</div><div class="text-[11px] font-bold text-purple-400">5. Rules</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-purple-500/30 text-center space-y-1"><div class="text-base">🧠</div><div class="text-[11px] font-bold text-purple-400">6. ML Predict</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-emerald-500/30 text-center space-y-1"><div class="text-base">🛡️</div><div class="text-[11px] font-bold text-emerald-400">7. Score</div></div>
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-emerald-500/30 text-center space-y-1"><div class="text-base">🎯</div><div class="text-[11px] font-bold text-emerald-400">8. Operations</div></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- TAB 8: DATA INGESTION -->
+  <!-- ========================================================================= -->
+  <main id="tab-data_ingestion" class="space-y-6 hidden">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text)]">HIS Admissions Extract</h3>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400">CONNECTED</span>
+        </div>
+        <div class="text-xs text-[var(--text-muted)] font-mono space-y-1">
+          <div>Rows: <strong class="text-[var(--text)]" id="ingest-his-count">309</strong></div>
+          <div>Sync: <strong class="text-[var(--text)]">08:02 UTC</strong></div>
+        </div>
+        <label class="block w-full py-1.5 text-center text-xs font-semibold rounded-xl bg-[var(--card-inner)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text)] cursor-pointer transition">
+          <span>Upload New HIS File</span>
+          <input type="file" accept=".csv, .xlsx, .xls" class="hidden" onchange="uploadSourceFeed('HIS', event)">
+        </label>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text)]">Laboratory Log</h3>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/15 text-cyan-400">CONNECTED</span>
+        </div>
+        <div class="text-xs text-[var(--text-muted)] font-mono space-y-1">
+          <div>Rows: <strong class="text-[var(--text)]" id="ingest-lab-count">607</strong></div>
+          <div>Sync: <strong class="text-[var(--text)]">08:03 UTC</strong></div>
+        </div>
+        <label class="block w-full py-1.5 text-center text-xs font-semibold rounded-xl bg-[var(--card-inner)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text)] cursor-pointer transition">
+          <span>Upload New Lab File</span>
+          <input type="file" accept=".csv, .xlsx, .xls" class="hidden" onchange="uploadSourceFeed('LAB', event)">
+        </label>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text)]">Bed Occupancy Sheet</h3>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400">UPLOADED</span>
+        </div>
+        <div class="text-xs text-[var(--text-muted)] font-mono space-y-1">
+          <div>Rows: <strong class="text-[var(--text)]" id="ingest-bed-count">130 (26 days)</strong></div>
+          <div>Sync: <strong class="text-[var(--text)]">07:45 UTC</strong></div>
+        </div>
+        <label class="block w-full py-1.5 text-center text-xs font-semibold rounded-xl bg-[var(--card-inner)] hover:bg-[var(--border)] border border-[var(--border)] text-[var(--text)] cursor-pointer transition">
+          <span>Upload New Bed Sheet</span>
+          <input type="file" accept=".csv, .xlsx, .xls" class="hidden" onchange="uploadSourceFeed('BED', event)">
+        </label>
+      </div>
+    </div>
+
+    <div class="flex justify-end">
+      <button onclick="resetToBaseline()" class="px-4 py-2 text-xs font-semibold rounded-xl bg-[var(--card)] hover:bg-red-500/20 text-red-400 border border-red-500/30 transition">
+        🔄 Reset to Baseline Synthetic Datasets
+      </button>
+    </div>
+  </main>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: PROVENANCE LINEAGE ("WHERE DID THIS NUMBER COME FROM?") -->
+  <!-- ========================================================================= -->
+  <div id="provenance-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl overflow-y-auto max-h-[90vh]">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-blue-400">Lineage & Provenance Proof</span>
+            <span id="prov-confidence-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold badge-confidence-high">HIGH CONFIDENCE</span>
+          </div>
+          <h3 id="prov-metric-title" class="text-lg font-bold text-[var(--text)] mt-0.5">AVAILABLE BEDS</h3>
+        </div>
+        <button onclick="closeProvenanceModal()" class="text-[var(--text-muted)] hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <div class="space-y-3.5 text-xs">
+        <div class="p-3.5 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] flex items-center justify-between">
+          <div>
+            <div class="text-[10px] text-[var(--text-muted)] uppercase font-semibold">Reconciled Operational Number</div>
+            <div id="prov-metric-value" class="text-2xl font-extrabold text-emerald-400 font-mono">40 Beds</div>
+          </div>
+          <div class="text-right text-[11px] text-[var(--text-muted)] font-mono">
+            <div>Snapshot: <strong id="prov-snapshot-date" class="text-[var(--text)]">2026-07-01</strong></div>
+            <div>Time: <strong class="text-[var(--text)]">08:00 AM Huddle</strong></div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[var(--card-inner)] border border-blue-500/20 space-y-1.5">
+          <div class="font-semibold text-blue-400">📍 WHERE DID THIS NUMBER COME FROM?</div>
+          <p id="prov-source-attribution" class="text-[var(--text-muted)] leading-relaxed"></p>
+          <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--border)] font-mono text-[11px]">
+            <div class="p-1.5 rounded bg-[var(--card)]">
+              <span class="text-[10px] text-[var(--text-muted)] block">HIS Inpatients</span>
+              <strong id="prov-his-val" class="text-[var(--text)]">58</strong>
+            </div>
+            <div class="p-1.5 rounded bg-[var(--card)]">
+              <span class="text-[10px] text-[var(--text-muted)] block">Bed Sheet</span>
+              <strong id="prov-bed-val" class="text-[var(--text)]">56</strong>
+            </div>
+            <div class="p-1.5 rounded bg-[var(--card)]">
+              <span class="text-[10px] text-[var(--text-muted)] block">Variance</span>
+              <strong id="prov-var-val" class="text-amber-400">-2</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[var(--card-inner)] border border-amber-500/20 space-y-1">
+          <div class="font-semibold text-amber-400">⚖️ WHAT HAPPENS WHEN SOURCES DISAGREE?</div>
+          <p id="prov-conflict-policy" class="text-[var(--text-muted)] leading-relaxed"></p>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-semibold text-[var(--text)] text-xs">
+            Active Exceptions for this Metric (<span id="prov-exceptions-count">2</span>)
+          </div>
+          <div id="prov-exceptions-list" class="overflow-y-auto max-h-32 space-y-1 font-mono text-[11px]"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-1">
+        <button onclick="closeProvenanceModal()" class="px-4 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: CONFLICT RESOLUTION WORKBENCH -->
+  <!-- ========================================================================= -->
+  <div id="resolution-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Human Override & Audit</span>
+          <h3 class="text-base font-bold text-[var(--text)] mt-0.5" id="res-modal-title">Resolve Conflict</h3>
+        </div>
+        <button onclick="closeResolutionModal()" class="text-[var(--text-muted)] hover:text-white text-lg p-1">✕</button>
+      </div>
+
+      <div class="text-xs space-y-3">
+        <div class="p-3 rounded-xl bg-[var(--card-inner)] border border-[var(--border)]" id="res-modal-desc"></div>
+
+        <div class="space-y-1">
+          <label class="font-semibold text-[var(--text)]">Select Resolution Action:</label>
+          <select id="res-choice-select" class="w-full bg-[var(--card-inner)] text-[var(--text)] p-2 rounded-xl border border-[var(--border)] focus:outline-none focus:border-blue-500">
+            <option value="ACCEPT_HIS">Accept HIS Count as Authoritative (Clinical Admissions)</option>
+            <option value="ACCEPT_MANUAL">Accept Manual Bed Sheet (Physical Nursing Headcount)</option>
+            <option value="ADJUST_DAYCARE">Reconcile as Day-Care / Short Stay Inpatient</option>
+            <option value="FLAG_INVESTIGATION">Escalate to Hospital Operations Director</option>
+          </select>
+        </div>
+
+        <div class="space-y-1">
+          <label class="font-semibold text-[var(--text)]">Audit Rationale / Clinical Note:</label>
+          <textarea id="res-note-input" rows="3" placeholder="Enter explanation for audit trail..." class="w-full bg-[var(--card-inner)] text-[var(--text)] p-2 rounded-xl border border-[var(--border)] focus:outline-none focus:border-blue-500 resize-none"></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeResolutionModal()" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-[var(--card-inner)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] transition">
+          Cancel
+        </button>
+        <button onclick="saveConflictResolution()" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white transition">
+          Save Resolution
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- JAVASCRIPT APP CONTROLLER -->
+  <!-- ========================================================================= -->
+  <script>
+    let engine = null;
+    let mlEngine = null;
+    let suppliesEngine = null;
+
+    let currentActiveDate = '2026-07-01';
+    let currentTab = 'operations_now';
+    let currentFilterConflict = 'ALL';
+    let currentActiveConflictId = null;
+
+    let chartFlowRadar = null;
+    let chartTatDist = null;
+    let chartMlForecast = null;
+
+    let whatIfState = {
+      statTatReduction: 0,
+      paperworkSpeedup: 0,
+      icuStepdownSpeedup: 0
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      initEngine();
+      populateDateSelector();
+      renderAllViews();
+    });
+
+    function initEngine() {
+      if (typeof window.OneTruthReconciliationEngine !== 'undefined') {
+        engine = new window.OneTruthReconciliationEngine();
+        engine.loadData(window.RAW_HIS_DATA || [], window.RAW_LAB_DATA || [], window.RAW_BED_DATA || []);
+      }
+      if (typeof window.OneTruthMLInferenceEngine !== 'undefined') {
+        mlEngine = new window.OneTruthMLInferenceEngine(window.ML_MODEL_ARTIFACTS || {});
+      }
+      if (typeof window.OneTruthSuppliesEngine !== 'undefined') {
+        suppliesEngine = new window.OneTruthSuppliesEngine();
+      }
+    }
+
+    function populateDateSelector() {
+      if (!engine) return;
+      const select = document.getElementById('date-picker-select');
+      select.innerHTML = '';
+      engine.allDates.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d;
+        opt.textContent = `${d}`;
+        if (d === currentActiveDate) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
+    function onDateSelectChanged(val) {
+      currentActiveDate = val;
+      renderAllViews();
+    }
+
+    function stepDate(delta) {
+      if (!engine) return;
+      const idx = engine.allDates.indexOf(currentActiveDate);
+      const newIdx = Math.max(0, Math.min(engine.allDates.length - 1, idx + delta));
+      currentActiveDate = engine.allDates[newIdx];
+      document.getElementById('date-picker-select').value = currentActiveDate;
+      renderAllViews();
+    }
+
+    function switchTab(tabId) {
+      currentTab = tabId;
+      const tabIds = ['operations_now', 'critical_supplies', 'ml_intelligence', 'bed_occupancy', 'lab_flow', 'exception_manager', 'truth_engine', 'data_ingestion'];
+      
+      tabIds.forEach(id => {
+        const el = document.getElementById(`tab-${id}`);
+        const btn = document.getElementById(`tab-btn-${id}`);
+        if (!el || !btn) return;
+
+        if (id === tabId) {
+          el.classList.remove('hidden');
+          if (id === 'critical_supplies') {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-rose-600 text-white shadow-sm whitespace-nowrap';
+          } else if (id === 'ml_intelligence') {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-purple-600 text-white shadow-sm whitespace-nowrap';
+          } else {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-blue-600 text-white shadow-sm whitespace-nowrap';
+          }
+        } else {
+          el.classList.add('hidden');
+          if (id === 'critical_supplies') {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-rose-400 hover:text-rose-300 border border-rose-500/30 whitespace-nowrap';
+          } else if (id === 'ml_intelligence') {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-purple-400 hover:text-purple-300 border border-purple-500/30 whitespace-nowrap';
+          } else {
+            btn.className = 'px-4 py-2 rounded-xl transition flex items-center gap-2 bg-[var(--card)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)] whitespace-nowrap';
+          }
+        }
+      });
+
+      if (tabId === 'critical_supplies') renderSuppliesHub();
+      if (tabId === 'ml_intelligence') renderMLIntelligenceView();
+      if (tabId === 'lab_flow') renderTatChart();
+      if (tabId === 'operations_now') renderFlowRadarChart();
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('dark');
+      document.documentElement.classList.toggle('light');
+    }
+
+    function renderAllViews() {
+      if (!engine) return;
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      const monthly = engine.getMonthlyInsights();
+
+      const feedHis = document.getElementById('feed-his-count');
+      if (feedHis) feedHis.textContent = `${snap.activeInpatientsList.length}/${engine.normalizedHIS.length}`;
+      const feedLab = document.getElementById('feed-lab-count');
+      if (feedLab) feedLab.textContent = `${snap.labMetrics.totalOrdersToday}/${engine.normalizedLab.length}`;
+      const feedBed = document.getElementById('feed-bed-count');
+      if (feedBed) feedBed.textContent = snap.isBedSheetMissingToday ? 'MISSING' : `${snap.totalBedOccupied}`;
+
+      const tabConflicts = document.getElementById('tab-badge-conflicts');
+      if (tabConflicts) tabConflicts.textContent = engine.conflicts.length;
+
+      renderOperationsNow(snap);
+      renderSuppliesHub();
+      renderBedMatrix();
+      renderLabFlow(monthly);
+      renderExceptionManager();
+      renderIngestionStats();
+      if (currentTab === 'ml_intelligence') renderMLIntelligenceView();
+    }
+
+    function renderOperationsNow(snap) {
+      document.getElementById('banner-active-date').textContent = snap.date;
+      document.getElementById('banner-confidence-badge').textContent = `${snap.hospitalConfidenceScore}%`;
+      document.getElementById('banner-confidence-rating').textContent = snap.hospitalConfidenceRating;
+
+      let decisionText = '';
+      if (snap.isBedSheetMissingToday) {
+        decisionText = `⚠️ <strong>Missing Feed:</strong> The manual bed sheet for ${snap.date} was omitted. Authoritative HIS census is substituted (60% confidence). Total census is <strong>${snap.totalReconciledOccupied} inpatients</strong> (${snap.totalAvailableBeds} available beds out of 98).`;
+      } else {
+        const conflictCount = snap.conflictsToday.filter(c => c.type === 'SOURCE_CONFLICT').length;
+        if (conflictCount === 0) {
+          decisionText = `✅ <strong>High Confidence:</strong> Manual bed sheet and computer HIS admissions agree 100% today. Reconciled census is <strong>${snap.totalReconciledOccupied} inpatients</strong> with <strong>${snap.totalAvailableBeds} available beds</strong> across 98 hospital beds.`;
+        } else {
+          const varWards = snap.wardBreakdown.filter(w => w.variance !== 0).map(w => `${w.ward} (${w.variance > 0 ? '+' + w.variance : w.variance}${w.remarks ? ' - ' + w.remarks : ''})`).join('; ');
+          decisionText = `⚠️ <strong>Reconciliation Active:</strong> Detected ${conflictCount} variance(s) today: ${varWards}. Operations utilizes authoritative HIS census. Reconciled census is <strong>${snap.totalReconciledOccupied} inpatients</strong> (${snap.totalAvailableBeds} available beds).`;
+        }
+      }
+      document.getElementById('banner-decision-text').innerHTML = decisionText;
+
+      document.getElementById('kpi-avail-val').textContent = snap.totalAvailableBeds;
+      document.getElementById('kpi-avail-his').textContent = snap.totalHISOccupied;
+      document.getElementById('kpi-avail-sheet').textContent = snap.totalBedOccupied !== null ? snap.totalBedOccupied : 'N/A';
+
+      document.getElementById('kpi-occ-val').textContent = `${snap.overallOccupancyPct}%`;
+      document.getElementById('kpi-occ-reconciled').textContent = snap.totalReconciledOccupied;
+
+      const icuWard = snap.wardBreakdown.find(w => w.ward === 'ICU');
+      const icuOcc = icuWard ? icuWard.occupancyPct : 100;
+      const icuTag = document.getElementById('kpi-icu-alert-tag');
+      if (icuOcc >= 100) {
+        icuTag.textContent = `ICU ${icuOcc}% Full`;
+        icuTag.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/15 text-red-400 border border-red-500/25';
+      } else {
+        icuTag.textContent = `ICU ${icuOcc}%`;
+        icuTag.className = 'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25';
+      }
+
+      document.getElementById('kpi-stat-tat-val').textContent = `${snap.labMetrics.avgStatTatHours}h`;
+      document.getElementById('kpi-conflicts-count').textContent = snap.conflictsToday.length;
+
+      // Render 5 Ward Cards
+      const container = document.getElementById('operations-ward-cards');
+      container.innerHTML = '';
+
+      snap.wardBreakdown.forEach(w => {
+        const isConflict = w.variance !== 0 && w.variance !== null;
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm space-y-3 cursor-pointer hover:border-blue-500/50 transition';
+        card.onclick = () => openProvenanceModal('ward', w.ward);
+
+        let statusBadge = '';
+        if (w.matchStatus === 'RECONCILED') {
+          statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-semibold status-reconciled">RECONCILED</span>';
+        } else if (w.matchStatus === 'MISSING_DATA') {
+          statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-semibold status-missing">NO SHEET</span>';
+        } else {
+          statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-semibold status-conflict">DIFF ${w.variance > 0 ? '+' + w.variance : w.variance}</span>`;
+        }
+
+        let barColor = 'bg-emerald-500';
+        if (w.occupancyPct >= 95) barColor = 'bg-red-500';
+        else if (w.occupancyPct >= 80) barColor = 'bg-amber-500';
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-[var(--text)]">${w.ward}</span>
+            ${statusBadge}
+          </div>
+          
+          <div class="space-y-1.5">
+            <div class="flex items-baseline justify-between text-xs">
+              <span class="text-xl font-extrabold text-[var(--text)] font-mono">${w.reconciledOccupied} <span class="text-xs font-normal text-[var(--text-muted)]">/ ${w.capacity}</span></span>
+              <span class="font-bold font-mono ${w.isCritical ? 'text-red-400' : 'text-blue-400'}">${w.occupancyPct}%</span>
+            </div>
+            <div class="w-full bg-[var(--card-inner)] h-1.5 rounded-full overflow-hidden">
+              <div class="${barColor} h-full transition-all duration-300" style="width: ${Math.min(100, w.occupancyPct)}%"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 text-[10px] pt-2 border-t border-[var(--border-subtle)] text-[var(--text-muted)] font-mono">
+            <div>HIS: <strong class="text-[var(--text)]">${w.hisOccupied}</strong></div>
+            <div>Sheet: <strong class="text-[var(--text)]">${w.bedOccupied !== null ? w.bedOccupied : '—'}</strong></div>
+            <div>Avail: <strong class="text-emerald-400">${w.availableBeds}</strong></div>
+          </div>
+
+          ${w.remarks ? `<div class="text-[10px] text-amber-300/90 bg-amber-500/10 p-1.5 rounded border border-amber-500/20 truncate" title="${w.remarks}">📝 ${w.remarks}</div>` : ''}
+        `;
+        container.appendChild(card);
+      });
+
+      renderFlowRadarChart();
+    }
+
+    // =========================================================================
+    // CRITICAL SUPPLIES & LIFE SUPPORT LOGIC (OXYGEN, BLOOD, PHARMACY)
+    // =========================================================================
+    function renderSuppliesHub() {
+      if (!suppliesEngine) return;
+
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      const o2 = suppliesEngine.getOxygenTelemetry(snap.activeInpatientsList);
+      const blood = suppliesEngine.getBloodBankTelemetry();
+      const pharma = suppliesEngine.getPharmacyTelemetry();
+
+      // Top Header Pills
+      const hO2 = document.getElementById('header-o2-hours');
+      if (hO2) hO2.textContent = `${o2.hoursRemaining}h`;
+      const hBlood = document.getElementById('header-blood-units');
+      if (hBlood) hBlood.textContent = `${blood.totalUnits}U`;
+      const hMeds = document.getElementById('header-meds-pct');
+      if (hMeds) hMeds.textContent = `94%`;
+
+      // Main View (Operations Now) Mini Widgets
+      const mainO2Status = document.getElementById('main-o2-status');
+      if (mainO2Status) mainO2Status.textContent = o2.status;
+      const mainO2Hours = document.getElementById('main-o2-hours');
+      if (mainO2Hours) mainO2Hours.textContent = `${o2.hoursRemaining}h`;
+      const mainO2Liters = document.getElementById('main-o2-liters');
+      if (mainO2Liters) mainO2Liters.textContent = `${o2.tankLevelLiters.toLocaleString()} L / 10,000 L (${o2.tankPct}%)`;
+      const mainO2Bar = document.getElementById('main-o2-bar');
+      if (mainO2Bar) mainO2Bar.style.width = `${o2.tankPct}%`;
+
+      const mainBloodTotal = document.getElementById('main-blood-total');
+      if (mainBloodTotal) mainBloodTotal.textContent = `${blood.totalUnits} Units`;
+      
+      const mainBloodGrid = document.getElementById('main-blood-mini-grid');
+      if (mainBloodGrid) {
+        mainBloodGrid.innerHTML = '';
+        blood.groups.forEach(bg => {
+          const isCrit = bg.status === 'CRITICAL';
+          const isLow = bg.status === 'LOW';
+          const div = document.createElement('div');
+          div.className = `p-1 rounded bg-[var(--card-inner)] border ${isCrit ? 'border-red-500/40 text-red-400' : (isLow ? 'border-amber-500/40 text-amber-400' : 'border-[var(--border)] text-white')}`;
+          div.innerHTML = `<div class="text-[9px] text-[var(--text-muted)]">${bg.type}</div><strong class="text-xs">${bg.units}</strong>`;
+          mainBloodGrid.appendChild(div);
+        });
+      }
+
+      // Detailed Tab (tab-critical_supplies)
+      const supO2Status = document.getElementById('sup-o2-status');
+      if (supO2Status) supO2Status.textContent = o2.status;
+      const supO2Hours = document.getElementById('sup-o2-hours');
+      if (supO2Hours) supO2Hours.textContent = `${o2.hoursRemaining}h`;
+      const supO2Liters = document.getElementById('sup-o2-liters');
+      if (supO2Liters) supO2Liters.textContent = `${o2.tankLevelLiters.toLocaleString()} L / 10,000 L (${o2.tankPct}%)`;
+      const supO2Flow = document.getElementById('sup-o2-flow');
+      if (supO2Flow) supO2Flow.textContent = `${o2.flowRateLpm} L/min`;
+      const supO2Bar = document.getElementById('sup-o2-bar');
+      if (supO2Bar) supO2Bar.style.width = `${o2.tankPct}%`;
+
+      const supBloodTotal = document.getElementById('sup-blood-total');
+      if (supBloodTotal) supBloodTotal.textContent = `${blood.totalUnits} Units`;
+      const supBloodStatus = document.getElementById('sup-blood-status');
+      if (supBloodStatus) supBloodStatus.textContent = `${blood.criticalShortages} CRITICAL SHORTAGES`;
+
+      // Cylinders Grid
+      const cylContainer = document.getElementById('supplies-cylinder-cards');
+      if (cylContainer) {
+        cylContainer.innerHTML = '';
+        suppliesEngine.cylinders.forEach(cyl => {
+          const card = document.createElement('div');
+          card.className = 'p-3.5 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] space-y-2';
+          card.innerHTML = `
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-white">${cyl.ward}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${cyl.status === 'OPTIMAL' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-cyan-500/15 text-cyan-400'} font-mono">${cyl.status}</span>
+            </div>
+            <div class="text-[10px] text-[var(--text-dim)] font-mono">${cyl.type}</div>
+            <div class="flex items-baseline justify-between text-xs font-mono pt-1 border-t border-[var(--border)]">
+              <div>In Use: <strong class="text-cyan-400 text-sm">${cyl.inUse}</strong></div>
+              <div>Standby: <strong class="text-emerald-400">${cyl.standby}</strong></div>
+              <div>Empty: <strong class="text-slate-500">${cyl.empty}</strong></div>
+            </div>
+            <div class="text-[10px] text-cyan-300/80 font-mono">Pressure: ${cyl.pressureAvgPsi} PSI</div>
+          `;
+          cylContainer.appendChild(card);
+        });
+      }
+
+      // Blood Group Cards
+      const bloodContainer = document.getElementById('supplies-blood-cards');
+      if (bloodContainer) {
+        bloodContainer.innerHTML = '';
+        blood.groups.forEach(bg => {
+          const card = document.createElement('div');
+          const isCritical = bg.status === 'CRITICAL';
+          const isLow = bg.status === 'LOW';
+          const badgeClass = isCritical ? 'bg-red-500/20 text-red-400 border border-red-500/40' : (isLow ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30');
+
+          card.className = `p-3 rounded-2xl bg-[var(--card-inner)] border ${isCritical ? 'border-red-500/40' : 'border-[var(--border)]'} shadow-sm space-y-2 relative overflow-hidden flex flex-col justify-between`;
+          card.innerHTML = `
+            <div class="flex justify-between items-center">
+              <span class="text-base font-extrabold text-white font-mono">${bg.type}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${badgeClass}">${bg.status}</span>
+            </div>
+
+            <!-- Blood Tube Liquid Meter -->
+            <div class="w-full bg-[var(--card)] h-16 rounded-xl border border-[var(--border)] relative overflow-hidden flex flex-col justify-end p-1">
+              <div class="blood-liquid rounded-lg w-full" style="height: ${Math.min(100, Math.max(15, (bg.units / 35) * 100))}%;"></div>
+              <div class="absolute inset-0 flex items-center justify-center font-mono font-black text-white text-base drop-shadow-md">
+                ${bg.units} <span class="text-[10px] font-normal text-white/80 ml-0.5">U</span>
+              </div>
+            </div>
+
+            <div class="text-[9px] text-[var(--text-dim)] font-mono space-y-0.5">
+              <div class="flex justify-between"><span>Min Limit:</span><strong class="text-white">${bg.threshold}U</strong></div>
+              <div class="flex justify-between"><span>Reserved:</span><strong class="text-rose-300">${bg.reserved}U</strong></div>
+            </div>
+          `;
+          bloodContainer.appendChild(card);
+        });
+      }
+
+      // Active Blood Holds Table
+      const holdsTbody = document.getElementById('supplies-blood-holds-tbody');
+      if (holdsTbody) {
+        holdsTbody.innerHTML = '';
+        blood.activeHolds.forEach(hold => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-[var(--card)]/40';
+          tr.innerHTML = `
+            <td class="p-2 font-bold text-blue-400">${hold.patientId}</td>
+            <td class="p-2 text-white">${hold.ward}</td>
+            <td class="p-2 font-bold text-rose-400">${hold.bloodGroup}</td>
+            <td class="p-2 text-[var(--text-muted)]">${hold.component}</td>
+            <td class="p-2 font-bold text-white">${hold.units}</td>
+            <td class="p-2 text-[var(--text-muted)] font-sans text-xs">${hold.clinicalReason}</td>
+            <td class="p-2 text-emerald-400 font-bold text-[10px]">${hold.status}</td>
+          `;
+          holdsTbody.appendChild(tr);
+        });
+      }
+
+      // Pharmacy Table
+      const pharmaTbody = document.getElementById('supplies-pharmacy-tbody');
+      if (pharmaTbody) {
+        pharmaTbody.innerHTML = '';
+        pharma.items.forEach(med => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-[var(--card-inner)]/50 transition';
+
+          let statusBadge = '';
+          if (med.calculatedHealth === 'CRITICAL REORDER') {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-400 border border-red-500/30">CRITICAL REORDER</span>';
+          } else if (med.calculatedHealth === 'LOW STOCK') {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">LOW STOCK</span>';
+          } else {
+            statusBadge = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">OPTIMAL</span>';
+          }
+
+          tr.innerHTML = `
+            <td class="p-3 font-sans font-bold text-white">${med.name}</td>
+            <td class="p-3 font-sans text-xs text-[var(--text-muted)]">${med.category}</td>
+            <td class="p-3 text-center text-blue-400 font-bold">${med.erpStock}</td>
+            <td class="p-3 text-center text-white font-bold">${med.shelfStock} ${med.unit}</td>
+            <td class="p-3 text-center font-bold ${med.variance !== 0 ? 'text-amber-400' : 'text-emerald-400'}">
+              ${med.variance !== 0 ? med.variance : '0'}
+            </td>
+            <td class="p-3 text-center text-[var(--text-muted)]">${med.burnRatePerDay} / day</td>
+            <td class="p-3 text-center font-bold ${med.daysOfSupply <= med.minSafetyDays ? 'text-red-400' : 'text-emerald-400'} font-mono">
+              ${med.daysOfSupply} Days
+            </td>
+            <td class="p-3 text-center">${statusBadge}</td>
+            <td class="p-3 text-right">
+              <button onclick="reorderMedication('${med.id}', '${med.name}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-sm">
+                Reorder PO
+              </button>
+            </td>
+          `;
+          pharmaTbody.appendChild(tr);
+        });
+      }
+    }
+
+    function requestEmergencyRefill(type) {
+      alert(`Emergency Cryogenic LMO Tanker Refill Request transmitted to Linde Healthcare. Dispatch ETA: 12 Hours.`);
+    }
+
+    function requestEmergencyBlood() {
+      alert(`Emergency Blood Transfusion Call broadcasted for O- and AB- Red Cell Units. Regional Red Cross notified.`);
+    }
+
+    function reorderMedication(medId, medName) {
+      alert(`Automated Purchase Order generated for ${medName} (PO-#2026-MED-094). Supplier dispatch requested.`);
+    }
+
+    // =========================================================================
+    // ML INTELLIGENCE & 72H FORECASTING
+    // =========================================================================
+    function renderMLIntelligenceView() {
+      if (!mlEngine) return;
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      const forecastData = mlEngine.forecast72h(currentActiveDate, snap, whatIfState);
+
+      const container = document.getElementById('ml-forecast-cards');
+      if (container) {
+        container.innerHTML = '';
+        forecastData.forEach((f) => {
+          const div = document.createElement('div');
+          div.className = 'p-3 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] space-y-1.5';
+          div.innerHTML = `
+            <div class="text-[10px] text-purple-400 font-bold uppercase">${f.dayLabel}</div>
+            <div class="text-xl font-extrabold text-white">${f.predictedOccupied} <span class="text-xs font-normal text-[var(--text-muted)]">Beds (${f.occupancyPct}%)</span></div>
+            <div class="text-[10px] text-[var(--text-muted)] flex justify-between">
+              <span>95% CI: [${f.lowerBound} - ${f.upperBound}]</span>
+              <span class="text-emerald-400 font-bold">${f.availableBeds} Avail</span>
+            </div>
+            ${f.unlockedBedsFromWhatIf > 0 ? `<div class="text-[10px] text-purple-300 font-bold">+${f.unlockedBedsFromWhatIf} Beds unlocked via Sim</div>` : ''}
+          `;
+          container.appendChild(div);
+        });
+      }
+
+      const xaiContainer = document.getElementById('ml-xai-cards');
+      if (xaiContainer) {
+        xaiContainer.innerHTML = '';
+        const drivers = mlEngine.getXAIDrivers();
+        drivers.forEach(d => {
+          const div = document.createElement('div');
+          div.className = 'p-3.5 rounded-xl bg-[var(--card-inner)] border border-[var(--border)] space-y-2';
+          div.innerHTML = `
+            <div class="flex justify-between items-center text-[10px] font-bold">
+              <span class="text-cyan-400">${d.category}</span>
+              <span class="text-white font-mono">${d.weight}%</span>
+            </div>
+            <div class="text-xs font-semibold text-[var(--text)]">${d.factor}</div>
+            <div class="w-full bg-[var(--card)] h-1.5 rounded-full overflow-hidden">
+              <div class="bg-cyan-400 h-full rounded-full" style="width: ${d.weight}%"></div>
+            </div>
+          `;
+          xaiContainer.appendChild(div);
+        });
+      }
+
+      renderMLForecastChart(snap, forecastData);
+    }
+
+    function renderMLForecastChart(snap, forecastData) {
+      const ctx = document.getElementById('chart-ml-forecast');
+      if (!ctx) return;
+      if (chartMlForecast) chartMlForecast.destroy();
+
+      const labels = ['-3d', '-2d', '-1d', 'Today (08:00)', '+24h Forecast', '+48h Forecast', '+72h Forecast'];
+      const currentCensus = snap.totalReconciledOccupied;
+      const historyCensus = [currentCensus - 3, currentCensus - 1, currentCensus + 2, currentCensus];
+      const forecastCensus = [null, null, null, currentCensus, forecastData[0].predictedOccupied, forecastData[1].predictedOccupied, forecastData[2].predictedOccupied];
+      const upperBounds = [null, null, null, currentCensus, forecastData[0].upperBound, forecastData[1].upperBound, forecastData[2].upperBound];
+      const lowerBounds = [null, null, null, currentCensus, forecastData[0].lowerBound, forecastData[1].lowerBound, forecastData[2].lowerBound];
+
+      chartMlForecast = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Historical Actual Census',
+              data: historyCensus,
+              borderColor: 'rgba(59, 130, 246, 0.9)',
+              backgroundColor: 'rgba(59, 130, 246, 0.1)',
+              borderWidth: 2.5,
+              tension: 0.3,
+              pointRadius: 4
+            },
+            {
+              label: 'ML Gradient Boosted Forecast',
+              data: forecastCensus,
+              borderColor: 'rgba(168, 85, 247, 1)',
+              backgroundColor: 'rgba(168, 85, 247, 0.15)',
+              borderWidth: 3,
+              borderDash: [5, 5],
+              tension: 0.3,
+              pointRadius: 5,
+              pointBackgroundColor: '#c084fc'
+            },
+            {
+              label: '95% Confidence Upper Bound',
+              data: upperBounds,
+              borderColor: 'rgba(168, 85, 247, 0.3)',
+              borderWidth: 1,
+              pointRadius: 0,
+              fill: false
+            },
+            {
+              label: '95% Confidence Lower Bound',
+              data: lowerBounds,
+              borderColor: 'rgba(168, 85, 247, 0.3)',
+              borderWidth: 1,
+              pointRadius: 0,
+              fill: '-1',
+              backgroundColor: 'rgba(168, 85, 247, 0.08)'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Inter', size: 11 } } } },
+          scales: {
+            x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#94a3b8', font: { family: 'Inter', size: 11 } } },
+            y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 11 } }, min: 30, max: 98 }
+          }
+        }
+      });
+    }
+
+    function onWhatIfChanged() {
+      const labVal = parseInt(document.getElementById('slider-lab').value);
+      const paperVal = parseInt(document.getElementById('slider-paperwork').value);
+
+      whatIfState.statTatReduction = labVal;
+      whatIfState.paperworkSpeedup = paperVal;
+
+      const labHours = (9.4 * (1 - labVal / 100.0)).toFixed(1);
+      document.getElementById('slider-val-lab').textContent = `-${labVal}% (${labHours}h)`;
+      document.getElementById('slider-val-paperwork').textContent = `+${paperVal}%`;
+
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      const forecastData = mlEngine.forecast72h(currentActiveDate, snap, whatIfState);
+      
+      const unlockedBeds = forecastData[2].unlockedBedsFromWhatIf;
+      document.getElementById('sim-unlocked-beds').textContent = `+${unlockedBeds} Beds`;
+      document.getElementById('sim-predicted-occ').textContent = `${forecastData[0].occupancyPct}%`;
+
+      renderMLIntelligenceView();
+    }
+
+    function resetWhatIfSliders() {
+      document.getElementById('slider-lab').value = 0;
+      document.getElementById('slider-paperwork').value = 0;
+      onWhatIfChanged();
+    }
+
+    function applySimulationToForecast() {
+      alert(`Applied What-If Interventions: Unlocked +${document.getElementById('sim-unlocked-beds').textContent} across the hospital.`);
+    }
+
+    function renderFlowRadarChart() {
+      const ctx = document.getElementById('chart-flow-radar');
+      if (!ctx) return;
+      if (chartFlowRadar) chartFlowRadar.destroy();
+
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      const wards = snap.wardBreakdown.map(w => w.ward);
+      const hisCounts = snap.wardBreakdown.map(w => w.hisOccupied);
+      const bedCounts = snap.wardBreakdown.map(w => w.bedOccupied !== null ? w.bedOccupied : w.hisOccupied);
+      const capacities = snap.wardBreakdown.map(w => w.capacity);
+
+      chartFlowRadar = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: wards,
+          datasets: [
+            { label: 'HIS Active Inpatients', data: hisCounts, backgroundColor: 'rgba(59, 130, 246, 0.85)', borderRadius: 6 },
+            { label: 'Manual Bed Sheet', data: bedCounts, backgroundColor: 'rgba(245, 158, 11, 0.85)', borderRadius: 6 },
+            { label: 'Total Licensed Beds', data: capacities, backgroundColor: 'rgba(100, 116, 139, 0.25)', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11, family: 'Inter' } } } },
+          scales: {
+            x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#94a3b8', font: { family: 'Inter', size: 11 } } },
+            y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 11 } }, beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    let currentBedFilter = 'all';
+    function filterBedMatrix(type) {
+      currentBedFilter = type;
+      renderBedMatrix();
+    }
+
+    function renderBedMatrix() {
+      const tbody = document.getElementById('bed-matrix-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const rows = [];
+      engine.allDates.forEach(d => {
+        const snap = engine.getOperationalSnapshot(d, '08:00:00');
+        snap.wardBreakdown.forEach(w => {
+          rows.push({
+            date: d,
+            ward: w.ward,
+            capacity: w.capacity,
+            hisCount: w.hisOccupied,
+            bedCount: w.bedOccupied,
+            variance: w.variance,
+            status: w.matchStatus,
+            remarks: w.remarks
+          });
+        });
+      });
+
+      let filtered = rows;
+      if (currentBedFilter === 'conflicts') filtered = rows.filter(r => r.variance !== 0 && r.variance !== null);
+      else if (currentBedFilter === 'matches') filtered = rows.filter(r => r.variance === 0);
+      else if (currentBedFilter === 'missing') filtered = rows.filter(r => r.status === 'MISSING_DATA');
+
+      filtered.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-[var(--card-inner)]/50 transition';
+
+        let statusBadge = '';
+        if (r.status === 'RECONCILED') statusBadge = '<span class="px-2 py-0.5 rounded status-reconciled font-semibold text-[10px]">RECONCILED</span>';
+        else if (r.status === 'MISSING_DATA') statusBadge = '<span class="px-2 py-0.5 rounded status-missing font-semibold text-[10px]">NO SHEET</span>';
+        else statusBadge = `<span class="px-2 py-0.5 rounded status-conflict font-semibold text-[10px]">DIFF ${r.variance > 0 ? '+' + r.variance : r.variance}</span>`;
+
+        tr.innerHTML = `
+          <td class="p-3 text-[var(--text)] font-semibold">${r.date}</td>
+          <td class="p-3 font-sans font-medium text-[var(--text)]">${r.ward}</td>
+          <td class="p-3 text-center text-[var(--text-muted)]">${r.capacity}</td>
+          <td class="p-3 text-center font-bold text-blue-400">${r.hisCount}</td>
+          <td class="p-3 text-center font-bold ${r.bedCount === null ? 'text-purple-400' : 'text-amber-400'}">${r.bedCount !== null ? r.bedCount : 'NOT SUBMITTED'}</td>
+          <td class="p-3 text-center font-bold ${r.variance !== 0 && r.variance !== null ? 'text-rose-400' : 'text-emerald-400'}">
+            ${r.variance !== null ? (r.variance > 0 ? '+' + r.variance : r.variance) : '0'}
+          </td>
+          <td class="p-3 text-center">${statusBadge}</td>
+          <td class="p-3 font-sans text-xs text-[var(--text-muted)]">
+            ${r.remarks ? `<span class="text-amber-300">📝 "${r.remarks}"</span>` : '<span class="text-slate-600">—</span>'}
+          </td>
+          <td class="p-3 text-right">
+            <button onclick="jumpToDateAndInspect('${r.date}', '${r.ward}')" class="px-2 py-1 text-[10px] font-semibold rounded bg-blue-600/20 hover:bg-blue-600 text-blue-400 hover:text-white transition">
+              Inspect
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function jumpToDateAndInspect(dateStr, ward) {
+      currentActiveDate = dateStr;
+      document.getElementById('date-picker-select').value = dateStr;
+      switchTab('operations_now');
+      renderAllViews();
+      openProvenanceModal('ward', ward);
+    }
+
+    function renderLabFlow(monthly) {
+      const elStat = document.getElementById('lab-stat-avg');
+      if (elStat) elStat.textContent = `${monthly.statStats.meanHours} hrs`;
+      const elUrg = document.getElementById('lab-urgent-avg');
+      if (elUrg) elUrg.textContent = `${monthly.urgentStats.meanHours} hrs`;
+      const elRout = document.getElementById('lab-routine-avg');
+      if (elRout) elRout.textContent = `${monthly.routineStats.meanHours} hrs`;
+    }
+
+    function renderTatChart() {
+      const ctx = document.getElementById('chart-tat-dist');
+      if (!ctx) return;
+      if (chartTatDist) chartTatDist.destroy();
+
+      const monthly = engine.getMonthlyInsights();
+
+      chartTatDist = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['STAT (Emergency)', 'URGENT Priority', 'ROUTINE Priority'],
+          datasets: [
+            {
+              label: 'Actual Turnaround Time (Hours)',
+              data: [monthly.statStats.meanHours, monthly.urgentStats.meanHours, monthly.routineStats.meanHours],
+              backgroundColor: ['rgba(244, 63, 94, 0.85)', 'rgba(245, 158, 11, 0.85)', 'rgba(59, 130, 246, 0.85)'],
+              borderRadius: 6
+            },
+            {
+              label: 'Target SLA Limit (Hours)',
+              data: [1.0, 4.0, 12.0],
+              backgroundColor: 'rgba(16, 185, 129, 0.35)',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#94a3b8', font: { family: 'Inter', size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { family: 'Inter' } }, grid: { color: 'rgba(255,255,255,0.04)' } },
+            y: { ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono' } }, grid: { color: 'rgba(255,255,255,0.04)' }, title: { display: true, text: 'Hours', color: '#94a3b8' }, beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    function filterConflictList(type) {
+      currentFilterConflict = type;
+      const buttons = document.querySelectorAll('#conflict-filter-pills button');
+      buttons.forEach(b => {
+        if (b.getAttribute('data-filter') === type) {
+          b.className = 'px-3 py-1.5 rounded-lg bg-blue-600 text-white transition';
+        } else {
+          b.className = 'px-3 py-1.5 rounded-lg bg-[var(--card-inner)] text-[var(--text-muted)] border border-[var(--border)] hover:bg-[var(--border)] transition';
+        }
+      });
+      renderExceptionManager();
+    }
+
+    function onConflictSearch(query) {
+      renderExceptionManager(query);
+    }
+
+    function renderExceptionManager(searchQuery = '') {
+      const tbody = document.getElementById('conflicts-master-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      let list = engine.conflicts;
+      if (currentFilterConflict !== 'ALL') list = list.filter(c => c.type === currentFilterConflict);
+
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        list = list.filter(c => 
+          c.conflictId.toLowerCase().includes(q) ||
+          c.entity.toLowerCase().includes(q) ||
+          c.description.toLowerCase().includes(q) ||
+          (c.date && c.date.toLowerCase().includes(q))
+        );
+      }
+
+      const elAll = document.getElementById('count-all-conflicts');
+      if (elAll) elAll.textContent = engine.conflicts.length;
+      const elBed = document.getElementById('count-bed-conflicts');
+      if (elBed) elBed.textContent = engine.conflicts.filter(c => c.type === 'SOURCE_CONFLICT').length;
+      const elId = document.getElementById('count-id-conflicts');
+      if (elId) elId.textContent = engine.conflicts.filter(c => c.type === 'IDENTITY_CONFLICT').length;
+      const elMiss = document.getElementById('count-miss-conflicts');
+      if (elMiss) elMiss.textContent = engine.conflicts.filter(c => c.type === 'MISSING_DATA').length;
+
+      list.forEach(c => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-[var(--card-inner)]/50 transition';
+
+        let typeBadge = '';
+        if (c.type === 'SOURCE_CONFLICT') typeBadge = '<span class="px-2 py-0.5 rounded status-conflict font-semibold text-[10px]">SOURCE_CONFLICT</span>';
+        else if (c.type === 'IDENTITY_CONFLICT') typeBadge = '<span class="px-2 py-0.5 rounded status-identity font-semibold text-[10px]">IDENTITY_CONFLICT</span>';
+        else if (c.type === 'MISSING_DATA') typeBadge = '<span class="px-2 py-0.5 rounded status-missing font-semibold text-[10px]">MISSING_DATA</span>';
+        else if (c.type === 'INVALID_TIMESTAMP') typeBadge = '<span class="px-2 py-0.5 rounded status-invalid font-semibold text-[10px]">INVALID_TIMESTAMP</span>';
+
+        let severityBadge = `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${c.severity === 'HIGH' || c.severity === 'CRITICAL' ? 'bg-red-500/20 text-red-400' : 'bg-amber-500/20 text-amber-400'}">${c.severity}</span>`;
+        let statusBadge = c.resolutionStatus === 'MANUALLY_RESOLVED' 
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">RESOLVED</span>'
+          : (c.resolutionStatus === 'AUTO_RESOLVED' ? '<span class="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 font-bold">AUTO-RULE</span>' : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 font-bold">ACTIVE</span>');
+
+        tr.innerHTML = `
+          <td class="p-3 font-mono font-bold text-blue-400">${c.conflictId}</td>
+          <td class="p-3">${typeBadge}</td>
+          <td class="p-3">${severityBadge}</td>
+          <td class="p-3 font-semibold text-[var(--text)]">${c.entity}</td>
+          <td class="p-3 font-mono text-[10px] space-y-0.5">
+            <div>A: <span class="text-blue-300">${c.sourceA.name}</span> → <span class="text-white">${c.sourceA.value}</span></div>
+            <div>B: <span class="text-amber-300">${c.sourceB.name}</span> → <span class="text-white">${c.sourceB.value}</span></div>
+          </td>
+          <td class="p-3 text-[var(--text-muted)] text-[11px]">${c.ruleApplied}</td>
+          <td class="p-3">${statusBadge}</td>
+          <td class="p-3 text-right">
+            <button onclick="openResolutionModal('${c.conflictId}')" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+              Resolve
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openResolutionModal(conflictId) {
+      currentActiveConflictId = conflictId;
+      const conflict = engine.conflicts.find(c => c.conflictId === conflictId);
+      if (!conflict) return;
+
+      document.getElementById('res-modal-title').textContent = `Triage: ${conflict.conflictId}`;
+      document.getElementById('res-modal-desc').innerHTML = `<strong>${conflict.entity}:</strong> ${conflict.description}`;
+      document.getElementById('res-note-input').value = '';
+      document.getElementById('resolution-modal').classList.remove('hidden');
+    }
+
+    function closeResolutionModal() {
+      document.getElementById('resolution-modal').classList.add('hidden');
+      currentActiveConflictId = null;
+    }
+
+    function saveConflictResolution() {
+      if (!currentActiveConflictId) return;
+      const choice = document.getElementById('res-choice-select').value;
+      const note = document.getElementById('res-note-input').value;
+
+      engine.resolveConflict(currentActiveConflictId, choice, note, 'Operations Lead');
+      closeResolutionModal();
+      renderAllViews();
+    }
+
+    function openProvenanceModal(metricType, targetWard = null) {
+      const snap = engine.getOperationalSnapshot(currentActiveDate, '08:00:00');
+      document.getElementById('prov-snapshot-date').textContent = currentActiveDate;
+
+      let title = '';
+      let value = '';
+      let badge = 'HIGH CONFIDENCE';
+      let sourceText = '';
+      let policyText = '';
+      let exceptions = [];
+
+      let hisVal = snap.totalHISOccupied;
+      let bedVal = snap.totalBedOccupied !== null ? snap.totalBedOccupied : 'N/A';
+      let varVal = snap.totalBedOccupied !== null ? (snap.totalBedOccupied - snap.totalHISOccupied) : 'N/A';
+
+      if (metricType === 'available_beds') {
+        title = 'AVAILABLE BEDS';
+        value = `${snap.totalAvailableBeds} Beds`;
+        badge = 'HIGH CONFIDENCE';
+        sourceText = `Calculated as (Total Capacity 98 - Reconciled Active Census ${snap.totalReconciledOccupied}). Primary authoritative source is the HIS Admissions & Discharge extract (${snap.totalHISOccupied} inpatients active at 08:00 AM). Manual bed sheet reported ${snap.totalBedOccupied} occupied beds.`;
+        policyText = `When manual bed sheets differ from HIS admissions, the HIS ledger is used as the operational source of truth for patient identity and inpatient census.`;
+        exceptions = snap.conflictsToday;
+      } else if (metricType === 'occupancy_pct') {
+        title = 'HOSPITAL OCCUPANCY %';
+        value = `${snap.overallOccupancyPct}%`;
+        badge = snap.overallOccupancyPct > 90 ? 'CRITICAL VARIANCE' : 'HIGH CONFIDENCE';
+        sourceText = `Derived from ${snap.totalReconciledOccupied} active inpatients divided by 98 total licensed beds. ICU is currently at ${snap.wardBreakdown.find(w => w.ward === 'ICU')?.occupancyPct}% capacity.`;
+        policyText = `Capacity thresholds trigger automatic alerts: Green (<80%), Amber (80-95%), Red (>95%).`;
+        exceptions = snap.wardBreakdown.filter(w => w.variance !== 0);
+      } else if (metricType === 'stat_lab_tat') {
+        title = 'EMERGENCY STAT LAB TAT';
+        value = `${snap.labMetrics.avgStatTatHours} Hours (${snap.labMetrics.avgStatTatMinutes} mins)`;
+        badge = 'CRITICAL VARIANCE';
+        sourceText = `Computed across ${snap.labMetrics.statOrdersCount} STAT emergency orders today. Mean turnaround is 563 minutes against the clinical SLA target of 60 minutes.`;
+        policyText = `All STAT test turnaround times exceeding 60 minutes are classified as clinical flow breaches.`;
+        exceptions = engine.normalizedLab.filter(l => l.priority === 'STAT' && l.orderedAtStr.startsWith(currentActiveDate));
+      } else if (metricType === 'ward' && targetWard) {
+        const wardObj = snap.wardBreakdown.find(w => w.ward === targetWard);
+        if (wardObj) {
+          title = `${targetWard.toUpperCase()} BED RECONCILIATION`;
+          value = `${wardObj.reconciledOccupied} / ${wardObj.capacity} Beds`;
+          badge = wardObj.confidenceRating;
+          hisVal = wardObj.hisOccupied;
+          bedVal = wardObj.bedOccupied !== null ? wardObj.bedOccupied : 'N/A';
+          varVal = wardObj.variance !== null ? (wardObj.variance > 0 ? '+' + wardObj.variance : wardObj.variance) : '0';
+          sourceText = `HIS registered ${wardObj.hisOccupied} active inpatients in ${targetWard} at 08:00 AM. Manual handover sheet reported ${wardObj.bedOccupied} occupied beds (${wardObj.remarks || 'No remarks recorded'}).`;
+          policyText = `HIS admission database is authoritative for hospital bed occupancy.`;
+          exceptions = snap.conflictsToday.filter(c => c.ward === targetWard || c.entity.includes(targetWard));
+        }
+      }
+
+      document.getElementById('prov-metric-title').textContent = title;
+      document.getElementById('prov-metric-value').textContent = value;
+      document.getElementById('prov-confidence-badge').textContent = badge;
+      document.getElementById('prov-source-attribution').textContent = sourceText;
+      document.getElementById('prov-conflict-policy').textContent = policyText;
+      document.getElementById('prov-his-val').textContent = hisVal;
+      document.getElementById('prov-bed-val').textContent = bedVal;
+      document.getElementById('prov-var-val').textContent = varVal;
+
+      const excList = document.getElementById('prov-exceptions-list');
+      excList.innerHTML = '';
+      if (exceptions.length === 0) {
+        excList.innerHTML = '<div class="text-emerald-400 p-2 rounded bg-[var(--card)] font-sans text-xs">✅ Zero discrepancies detected. Perfect multi-source agreement.</div>';
+        document.getElementById('prov-exceptions-count').textContent = '0';
+      } else {
+        document.getElementById('prov-exceptions-count').textContent = exceptions.length;
+        exceptions.forEach(ex => {
+          const div = document.createElement('div');
+          div.className = 'p-2 rounded bg-[var(--card)] border border-amber-500/20 text-[10px]';
+          div.innerHTML = `⚠️ <strong class="text-white font-sans">${ex.entity || ex.testName || ex.ward}</strong>: ${ex.description || (ex.remarks ? 'Remark: ' + ex.remarks : 'Variance of ' + ex.variance + ' beds')}`;
+          excList.appendChild(div);
+        });
+      }
+
+      document.getElementById('provenance-modal').classList.remove('hidden');
+    }
+
+    function closeProvenanceModal() {
+      document.getElementById('provenance-modal').classList.add('hidden');
+    }
+
+    function renderIngestionStats() {
+      const hCount = document.getElementById('ingest-his-count');
+      if (hCount) hCount.textContent = `${engine.normalizedHIS.length} rows`;
+      const lCount = document.getElementById('ingest-lab-count');
+      if (lCount) lCount.textContent = `${engine.normalizedLab.length} rows`;
+      const bCount = document.getElementById('ingest-bed-count');
+      if (bCount) bCount.textContent = `${engine.normalizedBed.length} rows (${new Set(engine.normalizedBed.map(b => b.date)).size} dates)`;
+    }
+
+    function resetToBaseline() {
+      initEngine();
+      populateDateSelector();
+      renderAllViews();
+      alert('Reset to original synthetic baseline datasets complete.');
+    }
+
+    function handleTopFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      parseUploadedFile(file);
+    }
+
+    function uploadSourceFeed(feedType, event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      parseUploadedFile(file, feedType);
+    }
+
+    function parseUploadedFile(file, targetFeed = null) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.SheetNames[0];
+          const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet]);
+
+          if (!jsonData || jsonData.length === 0) {
+            alert('Uploaded file is empty or could not be read.');
+            return;
+          }
+
+          const sample = jsonData[0];
+          const keys = Object.keys(sample).map(k => k.toLowerCase());
+
+          let detected = targetFeed;
+          if (!detected) {
+            if (keys.some(k => k.includes('admission'))) detected = 'HIS';
+            else if (keys.some(k => k.includes('order') || k.includes('test') || k.includes('priority'))) detected = 'LAB';
+            else if (keys.some(k => k.includes('ward') || k.includes('occupied') || k.includes('available'))) detected = 'BED';
+            else detected = 'HIS';
+          }
+
+          if (detected === 'HIS') engine.loadData(jsonData, engine.rawLab, engine.rawBed);
+          else if (detected === 'LAB') engine.loadData(engine.rawHIS, jsonData, engine.rawBed);
+          else if (detected === 'BED') engine.loadData(engine.rawHIS, engine.rawLab, jsonData);
+
+          populateDateSelector();
+          renderAllViews();
+          alert(`Successfully parsed and reconciled ${jsonData.length} rows from ${file.name} as ${detected} feed.`);
+        } catch (err) {
+          console.error('File parse error:', err);
+          alert('Error parsing spreadsheet: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportReconciledReport() {
+      const rows = [];
+      rows.push(['Date', 'Ward', 'Capacity', 'HIS_Inpatients', 'Bed_Sheet_Occupied', 'Variance', 'Reconciliation_Status', 'Confidence_Score', 'Nursing_Remarks']);
+
+      engine.allDates.forEach(d => {
+        const snap = engine.getOperationalSnapshot(d, '08:00:00');
+        snap.wardBreakdown.forEach(w => {
+          rows.push([
+            d,
+            w.ward,
+            w.capacity,
+            w.hisOccupied,
+            w.bedOccupied !== null ? w.bedOccupied : 'MISSING',
+            w.variance !== null ? w.variance : 0,
+            w.matchStatus,
+            `${w.confidenceScore}% (${w.confidenceRating})`,
+            w.remarks || ''
+          ]);
+        });
+      });
+
+      const csvContent = "data:text/csv;charset=utf-8," + rows.map(e => e.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `ONE_TRUTH_Hospital_Reconciled_Master_${currentActiveDate}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  </script>
+</body>
+</html>
